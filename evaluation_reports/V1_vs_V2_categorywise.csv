@@ -1,0 +1,7 @@
+Category,Samples,V1 Accuracy (%),V2 Accuracy (%),Improvement (pp),V1 CER (%),V2 CER (%)
+Tamil,111,28.83,99.1,70.27,13.5,0.08
+English,270,19.63,96.3,76.67,19.14,0.24
+Numbers,53,86.79,100.0,13.21,2.29,0.0
+Mixed Tamil-English,41,0.0,100.0,100.0,24.8,0.0
+Text with spaces,318,0.0,98.11,98.11,20.74,0.12
+Text with numbers,157,38.85,98.73,59.88,14.92,0.11

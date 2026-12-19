@@ -1,0 +1,13 @@
+venv/
+.venv/
+__pycache__/
+.git/
+.gitignore
+*.pyc
+*.log
+.env
+.env.*
+cpu_benchmark/
+evaluation_reports/
+test.png
+sample_output.txt
