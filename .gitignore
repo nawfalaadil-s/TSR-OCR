@@ -1,14 +1,32 @@
-# Python environment
+# Python environments
 venv/
 .venv/
+env/
 
-# Python cache
+# Python cache and test artifacts
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 
-# Credentials
+# Local configuration and credentials
 .env
 .env.*
+!.env.example
+*.pem
+*.key
 
-# Temporary files
+# Logs and benchmark outputs
 *.log
+benchmark_results/
+benchmark_output/
+*.benchmark.json
+
+# Local editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

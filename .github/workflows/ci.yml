@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Python tests (3.13)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+      - name: Run automated tests
+        run: python -m pytest -q
+
+  docker-smoke:
+    name: Docker build and smoke test
+    runs-on: ubuntu-latest
+    needs: tests
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build production image
+        run: docker build -t tsr-ocr-v2:ci .
+      - name: Start container
+        run: |
+          docker run -d --name tsr-ocr-ci \
+            -e OCR_API_KEY=ci-smoke-key-not-real \
+            -e PORT=10000 \
+            -e OCR_DOCS_ENABLED=false \
+            -e OCR_LOG_LEVEL=INFO \
+            -p 10000:10000 \
+            tsr-ocr-v2:ci
+      - name: Wait for health endpoint
+        run: |
+          code=000
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /tmp/health.json -w '%{http_code}' http://127.0.0.1:10000/health || true)
+            if [ "$code" = "200" ]; then
+              break
+            fi
+            sleep 2
+          done
+          echo "health_status=$code"
+          cat /tmp/health.json || true
+          echo
+          test "$code" = "200"
+      - name: Verify authenticated OCR request
+        run: |
+          curl -fsS -X POST http://127.0.0.1:10000/ocr \
+            -H "x-api-key: ci-smoke-key-not-real" \
+            -F "file=@test.png;type=image/png" \
+            -o /tmp/ocr.json
+          python3 - <<'PY'
+          import json
+
+          data = json.load(open("/tmp/ocr.json", encoding="utf-8"))
+          assert data["success"] is True
+          assert data["model"] == "TSR OCR V2"
+          assert isinstance(data["confidence"], (int, float))
+          assert isinstance(data["elapsed_seconds"], (int, float))
+          assert isinstance(data["lines"], list) and len(data["lines"]) > 0
+          text = data["text"]
+          assert isinstance(text, str) and text
+          assert any("\u0b80" <= ch <= "\u0bff" for ch in text), "Expected Tamil characters"
+          assert "CamScanner" in text, "Expected English text"
+          assert "755" in text, "Expected digit text"
+          print(
+              "OCR response validated: lines=%d confidence=%s"
+              % (len(data["lines"]), data["confidence"])
+          )
+          PY
+      - name: Verify rejected requests
+        run: |
+          invalid_key_status=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:10000/ocr -H "x-api-key: wrong-key" -F "file=@test.png;type=image/png")
+          test "$invalid_key_status" = "401"
+          missing_key_status=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:10000/ocr -F "file=@test.png;type=image/png")
+          test "$missing_key_status" = "401"
+          printf 'not an image' > /tmp/not-an-image.png
+          invalid_image_status=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:10000/ocr -H "x-api-key: ci-smoke-key-not-real" -F "file=@/tmp/not-an-image.png;type=image/png")
+          test "$invalid_image_status" = "400"
+          docs_status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:10000/docs)
+          test "$docs_status" = "404"
+          echo "Rejected request checks passed"
+      - name: Verify non-root user and log redaction
+        run: |
+          test "$(docker exec tsr-ocr-ci id -u)" = "10001"
+          docker logs tsr-ocr-ci > /tmp/container.log 2>&1
+          ! grep -q "ci-smoke-key-not-real" /tmp/container.log
+          ! grep -q "Scanned by CamScanner" /tmp/container.log
+          grep -q '"event": "http_request"' /tmp/container.log
+          echo "Runtime hardening checks passed"
+      - name: Stop container
+        if: always()
+        run: docker rm -f tsr-ocr-ci || true

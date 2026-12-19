@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: tsr-ocr-v2
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: OCR_API_KEY
+        sync: false
+      - key: OCR_DOCS_ENABLED
+        value: "false"
+      - key: OCR_ENGINE_WORKERS
+        value: "1"
+      - key: OCR_MAX_QUEUED_REQUESTS
+        value: "4"
+      - key: OCR_QUEUE_TIMEOUT_SECONDS
+        value: "20"
+      - key: OCR_INFERENCE_TIMEOUT_SECONDS
+        value: "60"
+      - key: OCR_DET_THREADS
+        value: "2"
+      - key: OCR_REC_THREADS
+        value: "2"
+      - key: OCR_LOG_LEVEL
+        value: "INFO"
